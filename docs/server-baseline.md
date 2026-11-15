@@ -1,19 +1,55 @@
 # Server baseline (Ubuntu 24.04)
 
 Do this once per server, by hand, before any project is deployed. Every config file
-referenced here is in [`host/`](../host/); copy it rather than retyping it. Keep a
-**second SSH session open** while changing SSH or firewall settings.
+referenced here is in [`host/`](../host/), and every command from step 2 on runs
+inside the edge checkout at `/opt/edge` (step 1 puts it there). Keep a **second SSH
+session open** while changing SSH or firewall settings.
+
+What the server looks like when you are done:
+
+```
+/opt/edge/              git clone of this repo (owned by your admin user)
+  sites/ staging/       group deploy, writable by deploy (snippet installs)
+  .env                  ACME_EMAIL, COMPOSE_FILE (not in git)
+/opt/<project>/         one per project, owned by deploy, no git checkout:
+                        compose.yaml, edge.caddy, .env, env/, bin/ (shipped by its deploys)
+/etc/edge/              backup.env, restic.password (root only)
+/var/backups/edge/      scratch space for the nightly backup
+/home/<you>/            admin user: sudo + docker, your SSH key
+/home/deploy/           CI user: docker, forced-command keys only
+```
 
 Re-check the [verification](#verification) list after OS upgrades.
 
-## 1. Update and admin user
+## 1. Update, admin user and the edge checkout
+
+As root (the only user after a fresh image):
 
 ```sh
-sudo apt update && sudo apt full-upgrade -y && sudo reboot
+apt update && apt full-upgrade -y
+adduser kevin                                   # ADAPT: your admin user
+usermod -aG sudo kevin
+install -d -o kevin -g kevin -m 0700 /home/kevin/.ssh
+install -o kevin -g kevin -m 0600 /root/.ssh/authorized_keys /home/kevin/.ssh/authorized_keys
+reboot
 ```
 
-A personal admin user with `sudo` and your public key in `~/.ssh/authorized_keys`.
-The server clock stays UTC (`timedatectl`).
+From now on log in as the admin user (`ssh kevin@<server>`; update `User` in your
+local `~/.ssh/config`). The server clock stays UTC (`timedatectl`).
+
+Give the server read-only access to this repo with a **deploy key**, then clone it:
+
+```sh
+ssh-keygen -t ed25519 -f ~/.ssh/edge_repo -N "" -C "edge-repo@$(hostname)"
+cat ~/.ssh/edge_repo.pub
+# GitHub → krieger2501/edge → Settings → Deploy keys → Add (leave "write access" off)
+printf 'Host github.com\n  IdentityFile ~/.ssh/edge_repo\n  IdentitiesOnly yes\n' >> ~/.ssh/config
+
+sudo apt install -y git
+sudo install -d -o "$USER" -g "$USER" -m 0755 /opt/edge
+git clone git@github.com:krieger2501/edge.git /opt/edge
+cd /opt/edge
+```
 
 ## 2. SSH
 
@@ -98,10 +134,10 @@ sudo install -o deploy -g deploy -m 0600 /dev/null /home/deploy/.ssh/authorized_
 
 ## 8. The edge
 
+The checkout exists since step 1. Configure and start it:
+
 ```sh
-sudo install -d -o "$USER" -g "$USER" -m 0755 /opt/edge
-git clone git@github.com:krieger2501/edge.git /opt/edge   # read-only deploy key on GitHub
-cd /opt/edge
+cd /opt/edge && git pull
 cp .env.example .env && editor .env                       # ACME_EMAIL
 sudo chgrp deploy sites staging && sudo chmod 2775 sites staging   # deploy installs snippets
 bin/edge apply
