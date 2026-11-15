@@ -424,8 +424,30 @@ cmd_status() {
 cmd_backup() {
   need restic
   [ -n "${RESTIC_REPOSITORY:-}" ] || die "RESTIC_REPOSITORY is not set (see host/edge/backup.env.example)"
-  local rc=0 only=" $* " name idx d w m dir script
+  local rc=0 only=" $* " name idx d w m dir script used limit
   mkdir -p "$BACKUP_DIR" && chmod 0700 "$BACKUP_DIR"
+
+  ping_monitor() { # 0 = success, anything else = failure
+    [ -n "${EDGE_BACKUP_PING_URL:-}" ] || return 0
+    local url="$EDGE_BACKUP_PING_URL"
+    [ "$1" -eq 0 ] || url="$url/fail"
+    curl -fsS -m 10 --retry 3 -o /dev/null "$url" || warn "could not reach the backup monitor"
+  }
+
+  # Hard size cap (cost control): refuse to add data once the repository is too big.
+  if [ -n "${EDGE_BACKUP_MAX_GIB:-}" ]; then
+    [[ $EDGE_BACKUP_MAX_GIB =~ ^[0-9]+$ ]] || die "EDGE_BACKUP_MAX_GIB must be a whole number of GiB"
+    need jq
+    used="$(restic stats --quiet --mode raw-data --json | jq -r '.total_size // empty')" ||
+      { ping_monitor 1; die "could not read the repository size; backup not started"; }
+    [[ $used =~ ^[0-9]+$ ]] || { ping_monitor 1; die "unexpected repository size '$used'; backup not started"; }
+    limit=$((EDGE_BACKUP_MAX_GIB * 1073741824))
+    if [ "$used" -ge "$limit" ]; then
+      ping_monitor 1
+      die "repository uses $((used / 1073741824)) GiB, at or over EDGE_BACKUP_MAX_GIB=$EDGE_BACKUP_MAX_GIB; backups skipped (docs/operations.md#size-limit)"
+    fi
+    info "repository size: $((used / 1048576)) MiB of $((limit / 1048576)) MiB allowed"
+  fi
 
   backup_one() { # name keep_daily keep_weekly keep_monthly path…
     local n="$1" kd="$2" kw="$3" km="$4"; shift 4
@@ -460,11 +482,7 @@ cmd_backup() {
 
   restic prune --quiet || { warn "restic prune failed"; rc=1; }
 
-  if [ -n "${EDGE_BACKUP_PING_URL:-}" ]; then
-    local url="$EDGE_BACKUP_PING_URL"
-    [ "$rc" -eq 0 ] || url="$url/fail"
-    curl -fsS -m 10 --retry 3 -o /dev/null "$url" || warn "could not reach the backup monitor"
-  fi
+  ping_monitor "$rc"
   [ "$rc" -eq 0 ] || die "backup finished with errors"
   info "backup finished"
 }

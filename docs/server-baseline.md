@@ -161,6 +161,10 @@ sudo install -m 0644 host/systemd/edge-backup.service host/systemd/edge-backup.t
 sudo systemctl daemon-reload && sudo systemctl enable --now edge-backup.timer
 ```
 
+`EDGE_BACKUP_MAX_GIB` in `backup.env` caps the repository size, and with it the cost
+([operations](operations.md#size-limit)). Also create an IONOS cost alert (Data
+Center Designer → Management → Cost Alert) as an email warning for the whole contract.
+
 **Store the restic password in your password manager too.** Without it the backups
 are unreadable, and it is on the server you would be restoring.
 
