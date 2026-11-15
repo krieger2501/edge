@@ -170,16 +170,38 @@ are unreadable, and it is on the server you would be restoring.
 
 ## 10. Monitoring
 
-- An external uptime monitor per public health URL.
-- A dead man's switch for backups (`EDGE_BACKUP_PING_URL`, e.g. healthchecks.io):
-  it alerts when the nightly ping stops or `/fail` is called.
+Two external checks, both on free tiers. They run outside the server, because a
+server can't report that it is down.
+
+**Backup dead man's switch** (e.g. [healthchecks.io](https://healthchecks.io)):
+
+1. Create a check with period **1 day** and grace **2 hours**, and add your email as
+   the notification channel.
+2. Put its ping URL into `/etc/edge/backup.env` as `EDGE_BACKUP_PING_URL`.
+3. Test it: `sudo systemctl start edge-backup.service`, then check that the check
+   shows a ping (green, or red with `/fail` if a project's `backup.sh` is missing).
+
+From then on you get an email when a night's backup fails **or** never runs.
+
+**Uptime monitor per project** (e.g. UptimeRobot or Better Stack): one HTTPS check
+per public health URL, added during each project's onboarding (`docs/onboarding.md`,
+step 5). Until a project is deployed there is nothing to monitor.
+
+**On the server**, re-check after OS upgrades:
+
+```sh
+sudo fail2ban-client status sshd          # jail active, banned IPs
+sudo unattended-upgrade --dry-run -d 2>&1 | tail -5
+journalctl -u edge-backup -n 20           # last backup run
+df -h / && free -h                        # disk and memory headroom
+```
 
 ## Verification
 
 ```sh
 sudo sshd -T | grep -Ei 'passwordauth|permitroot'   # no / no
 sudo ufw status verbose                              # 22, 80, 443 only
-docker ps --format '{{.Names}}\t{{.Ports}}'          # only edge-caddy shows 0.0.0.0
+docker ps --format '{{.Names}}\t{{.Ports}}'          # only edge-caddy shows 0.0.0.0 (2019/tcp is internal)
 systemctl list-timers edge-backup.timer
 /opt/edge/bin/edge status
 nmap -Pn -p- <server>                                # from outside: 22, 80, 443
