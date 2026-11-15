@@ -77,6 +77,20 @@ sudo bash -c 'set -a; . /etc/edge/backup.env
 # /tmp/restore-myapp/var/backups/edge/myapp/
 ```
 
+### Size limit
+
+Set `EDGE_BACKUP_MAX_GIB` in `/etc/edge/backup.env` to cap what the backups can cost.
+Before each run, `edge backup` reads the repository size (`restic stats --mode
+raw-data`); at or over the limit it backs up nothing, pings the monitor's `/fail` and
+exits with an error, so you hear about it the same night. Existing snapshots stay
+and stay restorable. To get going again, either raise the limit or shrink the
+repository: lower the retention in `projects.tsv`, or drop a project's old snapshots
+with `restic forget --tag <name> --keep-last 1 --prune`.
+
+The cap is checked before a run, so one night can overshoot it by that night's new
+data. Combine it with an IONOS cost alert (Data Center Designer → Management → Cost
+Alert), which emails you about the whole contract but never stops anything.
+
 ## Capacity
 
 `bin/edge status` sums the memory limits of each project's running containers. Keep
