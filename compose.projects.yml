@@ -7,10 +7,15 @@ services:
         ipv4_address: 10.203.1.2
       proxy-tablo:
         ipv4_address: 10.203.2.2
+      proxy-tablo-staging:
+        ipv4_address: 10.203.3.2
 networks:
   proxy-cadence:
     name: proxy-cadence
     external: true
   proxy-tablo:
     name: proxy-tablo
+    external: true
+  proxy-tablo-staging:
+    name: proxy-tablo-staging
     external: true
