@@ -1,0 +1,51 @@
+# Production Compose file for a project behind the edge.
+# Copy to your repo (e.g. infra/prod/compose.yaml) and replace "myapp" everywhere.
+# Every rule referenced as (Cn) is explained in docs/contract.md.
+name: myapp # (C1) == project name in the edge's projects.tsv == /opt/<name>
+
+services:
+  web:
+    image: ghcr.io/krieger2501/myapp-web:${IMAGE_TAG:?set by deploy.sh} # (C7) pinned per deploy
+    restart: unless-stopped
+    env_file: [./env/web.env] # secrets live only on the server, mode 600
+    # (C4) no "ports:" – the edge reaches this container over proxy-myapp
+    networks:
+      proxy:
+        aliases: [myapp-web] # (C2) what the edge snippet proxies to: myapp-web:3000
+      internal: {}
+    depends_on:
+      postgres: { condition: service_healthy }
+    healthcheck:
+      test: ["CMD", "node", "dist/healthcheck.js"]
+      interval: 30s
+    deploy:
+      resources:
+        limits: { memory: 512m } # (C7)
+    security_opt: [no-new-privileges:true] # (C6)
+    cap_drop: [ALL]
+    read_only: true
+    tmpfs: [/tmp]
+
+  postgres:
+    image: postgres:18 # (C7) pin the major version; check the image docs for its data path
+    restart: unless-stopped
+    env_file: [./env/postgres.env]
+    volumes:
+      - pg_data:/var/lib/postgresql
+    networks: [internal] # (C5) databases never join the proxy network
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres"]
+      interval: 10s
+    deploy:
+      resources:
+        limits: { memory: 1g }
+
+networks:
+  proxy:
+    name: proxy-myapp # (C3) created by `bin/edge apply`, never by this file
+    external: true
+  internal:
+    internal: true # no route to the internet; join "proxy" if a service needs egress
+
+volumes:
+  pg_data: {}

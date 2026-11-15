@@ -1,0 +1,9 @@
+.env
+# Installed by projects at deploy time; the source of truth is each project's repo.
+sites/*.caddy
+sites/*.prev
+sites/*.tmp
+sites/.disabled/
+staging/*
+!staging/.gitkeep
+templates/project/env/*.env

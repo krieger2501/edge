@@ -1,0 +1,11 @@
+# Global configuration of the shared edge. Do not put project sites here:
+# each project ships its own snippet, installed into sites/ by `bin/edge install-snippet`.
+{
+	email {$ACME_EMAIL}
+}
+
+# Reusable snippets (edge-headers, edge-compress, edge-deny), see snippets/common.caddy.
+import /etc/caddy/snippets/*.caddy
+
+# One file per registered project: sites/<project>.caddy.
+import /etc/caddy/sites/*.caddy

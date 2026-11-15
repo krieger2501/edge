@@ -1,0 +1,27 @@
+# Site snippet for the shared edge. Copy to your repo (e.g. infra/prod/edge.caddy).
+# deploy.sh installs it with: /opt/edge/bin/edge install-snippet myapp edge.caddy
+#
+# Rules (docs/contract.md, E1–E6):
+#   - Only site blocks for your own domains; no global options block.
+#   - reverse_proxy only to your own aliases: myapp-<service>:<port>.
+#   - No file_server: static files come from one of your containers.
+#   - Snippets you define yourself are named (myapp-…); edge-* are provided.
+
+myapp.example.de {
+	import edge-compress
+	import edge-headers
+
+	header {
+		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"
+	}
+
+	# Internal probes stay internal.
+	import edge-deny /readyz
+
+	reverse_proxy myapp-web:3000
+}
+
+# A second hostname is simply another block:
+# api.myapp.example.de {
+# 	reverse_proxy myapp-api:8080
+# }
