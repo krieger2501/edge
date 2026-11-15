@@ -95,7 +95,7 @@ with_lock() {
 
 cmd_render() {
   validate_registry
-  local tmp rows
+  local tmp rows name idx
   rows="$(registry_rows)"
   tmp="$(mktemp)"
   {
