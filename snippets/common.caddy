@@ -1,0 +1,31 @@
+# Snippets every project may import inside its site blocks, e.g.
+#
+#   app.example.de {
+#   	import edge-compress
+#   	import edge-headers
+#   	reverse_proxy myapp-web:3000
+#   }
+#
+# Names starting with "edge-" are reserved for this file. Snippets a project defines
+# itself must start with "<project>-" (docs/contract.md, E3).
+
+# Baseline response headers. Projects add their own CSP and anything stricter.
+(edge-headers) {
+	header {
+		Strict-Transport-Security "max-age=31536000"
+		X-Content-Type-Options "nosniff"
+		Referrer-Policy "strict-origin-when-cross-origin"
+		-Server
+	}
+}
+
+(edge-compress) {
+	encode zstd gzip
+}
+
+# Answer 404 for paths that must never be public (pass matchers as arguments):
+#   import edge-deny /readyz /metrics*
+(edge-deny) {
+	@edge_deny path {args[:]}
+	respond @edge_deny 404
+}

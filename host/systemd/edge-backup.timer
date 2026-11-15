@@ -1,0 +1,12 @@
+# /etc/systemd/system/edge-backup.timer
+[Unit]
+Description=Run edge-backup.service every night
+
+[Timer]
+# Server clock is UTC; unattended-upgrades may reboot at 04:30.
+OnCalendar=*-*-* 03:15:00
+RandomizedDelaySec=10m
+Persistent=true
+
+[Install]
+WantedBy=timers.target

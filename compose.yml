@@ -1,0 +1,44 @@
+# The shared edge: the only container on this server that publishes public ports.
+# Project networks are attached by compose.projects.yml (generated, see bin/edge render).
+# Docker Compose reads both files because .env sets COMPOSE_FILE.
+name: edge
+
+services:
+  caddy:
+    # Pin by digest when deploying, like the projects do (docs/operations.md#updating-caddy).
+    image: caddy:2-alpine
+    container_name: edge-caddy
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp" # HTTP/3
+    environment:
+      ACME_EMAIL: ${ACME_EMAIL:?set ACME_EMAIL in .env}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - ./snippets:/etc/caddy/snippets:ro
+      # Directories, not single files: replaced files stay visible inside the container.
+      - ./sites:/etc/caddy/sites:ro
+      - ./staging:/etc/caddy/staging:ro
+      - caddy_data:/data # certificates and ACME account; backed up by bin/edge backup
+      - caddy_config:/config
+    cap_drop: [ALL]
+    cap_add: [NET_BIND_SERVICE]
+    security_opt: [no-new-privileges:true]
+    read_only: true
+    tmpfs: [/tmp]
+    deploy:
+      resources:
+        limits: { memory: 256m }
+    healthcheck:
+      # Caddy's admin API only listens inside the container.
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
+      interval: 30s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+
+volumes:
+  caddy_data: {}
+  caddy_config: {}

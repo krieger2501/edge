@@ -1,0 +1,26 @@
+name: ci
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: shellcheck
+        run: shellcheck bin/edge templates/project/bin/*.sh
+      - name: generated file is current
+        run: bin/edge render && git diff --exit-code compose.projects.yml
+      - name: registry is valid
+        run: bin/edge list
+      - name: template follows the contract
+        run: |
+          for f in templates/project/env/*.env.example; do cp "$f" "${f%.example}"; done
+          IMAGE_TAG=ci bin/edge check myapp -f templates/project/compose.yaml
+      - name: edge compose config parses
+        run: cp .env.example .env && docker compose config --quiet
