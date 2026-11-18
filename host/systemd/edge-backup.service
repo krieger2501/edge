@@ -7,6 +7,9 @@ After=network-online.target docker.service
 [Service]
 Type=oneshot
 EnvironmentFile=/etc/edge/backup.env
+# systemd sets no HOME, so restic would run without a cache (slow prune).
+CacheDirectory=edge-restic
+Environment=RESTIC_CACHE_DIR=/var/cache/edge-restic
 ExecStart=/opt/edge/bin/edge backup
 Nice=10
 IOSchedulingClass=idle

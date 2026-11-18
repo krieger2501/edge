@@ -79,6 +79,9 @@ sudo bash -c 'set -a; . /etc/edge/backup.env
 # /tmp/restore-myapp/var/backups/edge/myapp/
 ```
 
+restic keeps its cache in `/var/cache/edge-restic` (`CacheDirectory=` in the unit).
+Run by hand without the unit, it falls back to `~/.cache/restic` of the calling user.
+
 ### Size limit
 
 Set `EDGE_BACKUP_MAX_GIB` in `/etc/edge/backup.env` to cap what the backups can cost.
