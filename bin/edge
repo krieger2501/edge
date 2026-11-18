@@ -12,6 +12,7 @@ CONTAINER="${EDGE_CONTAINER:-edge-caddy}"
 SUBNET_PREFIX="${EDGE_SUBNET_PREFIX:-10.203}"
 PROJECTS_ROOT="${EDGE_PROJECTS_ROOT:-/opt}"
 BACKUP_DIR="${EDGE_BACKUP_DIR:-/var/backups/edge}"
+HEALTH_STATE="${EDGE_HEALTH_STATE:-/var/lib/edge/health-restarts}"
 LOCK="$EDGE_DIR/staging/.lock"
 NAME_RE='^[a-z][a-z0-9-]{0,30}[a-z0-9]$'
 RESERVED_NAMES=" edge caddy proxy default host none bridge "
@@ -505,9 +506,83 @@ Server:
   edge validate | reload            check or reload the full Caddy configuration
   edge status                       health, snippets, containers and memory limits
   edge backup [name…]               run backups (normally via the systemd timer)
+  edge health                       memory, disk and restart alarm (normally every minute)
 
 Docs: README.md, docs/onboarding.md, docs/contract.md, docs/operations.md
 EOF
+}
+
+# --- host health --------------------------------------------------------------
+
+# One run of the host alarm (normally every minute via edge-health.timer): memory,
+# disk and container restarts. Pings EDGE_HEALTH_PING_URL, or URL/fail with the
+# problems as the body. The monitor emails only when the state changes.
+cmd_health() {
+  need docker
+  local max_mem="${EDGE_HEALTH_MAX_MEM_PCT:-85}" max_disk="${EDGE_HEALTH_MAX_DISK_PCT:-80}"
+  [[ $max_mem =~ ^[0-9]+$ && $max_disk =~ ^[0-9]+$ ]] ||
+    die "EDGE_HEALTH_MAX_MEM_PCT and EDGE_HEALTH_MAX_DISK_PCT must be whole percentages"
+  local -a problems=() summary=()
+  local mem mount fs pct id name count status health prev tmp ids report url
+  local -A seen_fs=()
+
+  # Used memory excludes page cache and reclaimable buffers (MemAvailable).
+  mem="$(awk '/^MemTotal:/ { t = $2 } /^MemAvailable:/ { a = $2 }
+    END { if (t) printf "%d", (t - a) * 100 / t; else print "?" }' /proc/meminfo 2>/dev/null || echo "?")"
+  if [[ $mem =~ ^[0-9]+$ ]]; then
+    summary+=("memory ${mem}%")
+    [ "$mem" -lt "$max_mem" ] || problems+=("memory: ${mem}% used (alarm at ${max_mem}%)")
+  else
+    problems+=("memory: cannot read /proc/meminfo")
+  fi
+
+  # Every filesystem the edge and Docker write to, each once.
+  for mount in / /var/lib/docker "$BACKUP_DIR"; do
+    [ -e "$mount" ] || continue
+    read -r fs pct < <(df -P "$mount" 2>/dev/null | awk 'NR == 2 { sub("%", "", $5); print $6, $5 }') || continue
+    [ -n "${fs:-}" ] && [ -z "${seen_fs[$fs]:-}" ] || continue
+    seen_fs[$fs]=1
+    summary+=("disk $fs ${pct}%")
+    [ "$pct" -lt "$max_disk" ] || problems+=("disk: $fs ${pct}% full (alarm at ${max_disk}%)")
+  done
+
+  # Restarts since the last run, plus containers stuck restarting or unhealthy.
+  mkdir -p "$(dirname "$HEALTH_STATE")"
+  tmp="$(mktemp)"
+  if ids="$(docker ps -aq 2>/dev/null)"; then
+    if [ -n "$ids" ]; then
+      # shellcheck disable=SC2086
+      docker inspect -f '{{.Id}} {{.Name}} {{.RestartCount}} {{.State.Status}} {{if .State.Health}}{{.State.Health.Status}}{{else}}-{{end}}' $ids >"$tmp" 2>/dev/null || true
+    fi
+    while read -r id name count status health; do
+      [ -n "$id" ] || continue
+      name="${name#/}"
+      prev="$(awk -v id="$id" '$1 == id { print $3 }' "$HEALTH_STATE" 2>/dev/null || true)"
+      if [[ $prev =~ ^[0-9]+$ ]] && [ "$count" -gt "$prev" ]; then
+        problems+=("container: $name restarted $((count - prev))x (docker logs $name)")
+      fi
+      [ "$status" != restarting ] || problems+=("container: $name keeps restarting")
+      [ "$health" != unhealthy ] || problems+=("container: $name is unhealthy")
+    done <"$tmp"
+    summary+=("containers $(grep -c . "$tmp" || true)")
+    mv "$tmp" "$HEALTH_STATE"
+  else
+    rm -f "$tmp"
+    problems+=("docker: not reachable")
+  fi
+
+  if [ "${#problems[@]}" -eq 0 ]; then
+    report="ok: ${summary[*]}"
+  else
+    report="$(printf '%s\n' "${problems[@]}")"
+  fi
+  if [ -n "${EDGE_HEALTH_PING_URL:-}" ]; then
+    url="$EDGE_HEALTH_PING_URL"
+    [ "${#problems[@]}" -eq 0 ] || url="$url/fail"
+    curl -fsS -m 10 --retry 2 -o /dev/null --data-raw "$report" "$url" || warn "could not reach the health monitor"
+  fi
+  info "$report"
+  [ "${#problems[@]}" -eq 0 ]
 }
 
 main() {
@@ -531,6 +606,7 @@ main() {
     reload) cmd_reload ;;
     status) cmd_status ;;
     backup) cmd_backup "$@" ;;
+    health) cmd_health ;;
     help|-h|--help) usage ;;
     *) usage >&2; exit 2 ;;
   esac

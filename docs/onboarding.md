@@ -16,6 +16,7 @@ The running example is a project called `myapp` at `myapp.example.de`.
 | Zero-downtime installation of the project's Caddy snippet | `edge.caddy` with site blocks for its own hostnames |
 | Nightly encrypted off-site backups, retention, alerting | `bin/backup.sh` that writes dumps into a directory |
 | `bin/edge check`, a contract linter for the Compose file | `bin/deploy.sh` that calls `check` and `install-snippet` |
+| Alarms on low memory or disk and on container restarts | Optional: Compose `healthcheck`s, which add `unhealthy` alarms |
 
 ## 0. Choose the name
 

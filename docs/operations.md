@@ -18,9 +18,11 @@ say otherwise.
 | `bin/edge validate` / `reload` | server | Validate or reload the full configuration. |
 | `bin/edge status` | server | Caddy state, and per project: network, snippet, containers, sum of memory limits. |
 | `bin/edge backup [name…]` | server, as root | Runs backups (normally the systemd timer). `_edge` is the edge itself. |
+| `bin/edge health` | server, as root | One run of the host alarm (normally every minute): memory, disk, container restarts. Exit 1 on any problem. |
 
-All server commands take a lock, so two deploys installing snippets at the same time
-are serialised.
+Commands that change the edge (`apply`, `install-snippet`, `reload`) take a lock, so
+two deploys installing snippets at the same time are serialised. `health` never waits
+for it.
 
 ## How a change reaches the server
 
@@ -90,6 +92,31 @@ with `restic forget --tag <name> --keep-last 1 --prune`.
 The cap is checked before a run, so one night can overshoot it by that night's new
 data. Combine it with an IONOS cost alert (Data Center Designer → Management → Cost
 Alert), which emails you about the whole contract but never stops anything.
+
+## Host alarms
+
+`edge-health.timer` runs `bin/edge health` every minute. It reports a problem when
+
+- used memory (total minus `MemAvailable`) reaches `EDGE_HEALTH_MAX_MEM_PCT` (85),
+- `/`, `/var/lib/docker` or the backup scratch directory reaches
+  `EDGE_HEALTH_MAX_DISK_PCT` (80) on its filesystem,
+- any container's restart count went up since the last run, or a container is stuck
+  restarting or reports `unhealthy`.
+
+Each run pings `EDGE_HEALTH_PING_URL` from `/etc/edge/health.env`, or `URL/fail`
+with the list of problems as the body. The monitor emails once when the state changes
+and once when it recovers, not every minute. A restart is a single event, so it
+recovers on the next run; the email still names the container.
+
+```sh
+sudo bash -c 'set -a; . /etc/edge/health.env; /opt/edge/bin/edge health'   # one run by hand
+journalctl -u edge-health -n 20 --no-pager                                  # recent runs
+```
+
+Test the memory alarm with `sudo apt install -y stress-ng && stress-ng --vm 1
+--vm-bytes 90% --timeout 3m`; the alarm arrives within about a minute and clears
+after the test. Restarts are recorded per container ID, so a deploy that recreates
+containers does not count as a restart.
 
 ## Capacity
 

@@ -1,0 +1,10 @@
+# /etc/systemd/system/edge-health.timer
+[Unit]
+Description=Run edge-health.service every minute
+
+[Timer]
+OnCalendar=minutely
+AccuracySec=5s
+
+[Install]
+WantedBy=timers.target

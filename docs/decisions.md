@@ -57,3 +57,12 @@ edge protects projects from each other's **mistakes** and from a compromised
 **container**; it does not protect against someone who can run arbitrary commands as
 `deploy`. Forced-command keys (one per project) narrow what CI can do. Separating
 mutually untrusted operators would need rootless Docker per user or separate VMs.
+
+## 8. Host alarms as a script, not a metrics stack (2026-11-18)
+
+The questions are few and fixed: is memory or disk running out, did a container
+restart. node_exporter, cAdvisor and Prometheus would answer them with three more
+containers and a few hundred MB of RAM on a small VPS. `edge health` answers them in
+Bash every minute and reuses the dead man's switch we already have for backups; the
+monitor emails on state changes, so there is no alert routing to run. If we ever need
+graphs or history, a metrics stack can replace it without touching projects.
