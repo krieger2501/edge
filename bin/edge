@@ -460,6 +460,10 @@ cmd_backup() {
     [ -n "$name" ] || continue
     [ "$only" = "  " ] || [[ $only == *" $name "* ]] || continue
     script="$PROJECTS_ROOT/$name/bin/backup.sh"
+    if [ ! -f "$PROJECTS_ROOT/$name/compose.yaml" ]; then
+      info "$name: not deployed yet (no $PROJECTS_ROOT/$name/compose.yaml); skipped"
+      continue
+    fi
     if [ ! -x "$script" ]; then
       warn "$name: $script missing or not executable; NOT backed up"
       rc=1; continue
