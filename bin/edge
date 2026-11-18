@@ -544,7 +544,7 @@ cmd_health() {
   for mount in / /var/lib/docker "$BACKUP_DIR"; do
     [ -e "$mount" ] || continue
     read -r fs pct < <(df -P "$mount" 2>/dev/null | awk 'NR == 2 { sub("%", "", $5); print $6, $5 }') || continue
-    [ -n "${fs:-}" ] && [ -z "${seen_fs[$fs]:-}" ] || continue
+    if [ -z "${fs:-}" ] || [ -n "${seen_fs[$fs]:-}" ]; then continue; fi
     seen_fs[$fs]=1
     summary+=("disk $fs ${pct}%")
     [ "$pct" -lt "$max_disk" ] || problems+=("disk: $fs ${pct}% full (alarm at ${max_disk}%)")
