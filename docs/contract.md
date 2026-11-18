@@ -44,7 +44,7 @@ keep internal probes off the internet.
 
 | ID | Rule | Level |
 |---|---|---|
-| B1 | The project provides an executable `/opt/<name>/bin/backup.sh`. `bin/edge backup` runs it nightly as root with one argument: an empty output directory. | MUST |
+| B1 | The project provides an executable `/opt/<name>/bin/backup.sh`. `bin/edge backup` runs it nightly as root with one argument: an empty output directory. Until `/opt/<name>/compose.yaml` exists the project counts as not deployed and is skipped. | MUST |
 | B2 | It writes everything a restore needs into that directory: logical database dumps (`pg_dump -Fc`), the server-side config (`compose.yaml`, `edge.caddy`, `.env`) and `env/`. It does not upload, encrypt or prune; the edge does that with restic, tagged `<name>`, using the retention in `projects.tsv`. | MUST |
 | B3 | It exits non-zero on any error. An empty output directory also counts as a failure and alerts the backup monitor. | MUST |
 | B4 | The restore procedure is documented in the project repo and has been tested once before real users arrive. | SHOULD |

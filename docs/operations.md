@@ -60,7 +60,9 @@ calls `/opt/<name>/bin/backup.sh <dir>` (contract B1–B3), runs `restic backup 
 <name>`, then `restic forget` with the project's retention. `_edge` backs up `.env`,
 `projects.tsv`, the installed snippets and Caddy's `/data` (certificates and ACME
 account). Finally `restic prune` and a ping to `EDGE_BACKUP_PING_URL` (`/fail` on any
-error). A registered project without `backup.sh` counts as a failure.
+error). A registered project that is not deployed yet (no
+`/opt/<name>/compose.yaml`) is skipped; a deployed one without `backup.sh` counts as
+a failure.
 
 Run it by hand:
 
