@@ -272,10 +272,10 @@ cmd_install_snippet() {
   local force=0
   if [ "${1:-}" = "--force" ]; then force=1; shift; fi
   local name="${1:-}" src="${2:-}"
-  [ -n "$name" ] && [ -n "$src" ] || die "usage: edge install-snippet [--force] <name> <file>"
+  if [ -z "$name" ] || [ -z "$src" ]; then die "usage: edge install-snippet [--force] <name> <file>"; fi
   need docker; need jq
   require_project "$name" >/dev/null
-  [ -f "$src" ] && [ -r "$src" ] || die "cannot read $src"
+  if [ ! -f "$src" ] || [ ! -r "$src" ]; then die "cannot read $src"; fi
   with_lock
   caddy_running || die "container $CONTAINER is not running (bin/edge apply)"
 
