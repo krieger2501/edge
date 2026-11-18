@@ -183,6 +183,21 @@ server can't report that it is down.
 
 From then on you get an email when a night's backup fails **or** never runs.
 
+**Host alarm** (memory, disk, container restarts; [operations](operations.md#host-alarms)):
+
+1. Create a second check with period **1 minute** and grace **3 minutes**, same
+   email channel.
+2. Install it:
+
+   ```sh
+   sudo install -m 0600 host/edge/health.env.example /etc/edge/health.env && sudoedit /etc/edge/health.env
+   sudo install -m 0644 host/systemd/edge-health.service host/systemd/edge-health.timer /etc/systemd/system/
+   sudo systemctl daemon-reload && sudo systemctl enable --now edge-health.timer
+   ```
+
+3. Test it: `journalctl -u edge-health -n 5` shows `ok: memory …`, and the check is
+   green. Then run the memory test from [operations](operations.md#host-alarms).
+
 **Uptime monitor per project** (e.g. UptimeRobot or Better Stack): one HTTPS check
 per public health URL, added during each project's onboarding (`docs/onboarding.md`,
 step 5). Until a project is deployed there is nothing to monitor.
@@ -202,7 +217,7 @@ df -h / && free -h                        # disk and memory headroom
 sudo sshd -T | grep -Ei 'passwordauth|permitroot'   # no / no
 sudo ufw status verbose                              # 22, 80, 443 only
 docker ps --format '{{.Names}}\t{{.Ports}}'          # only edge-caddy shows 0.0.0.0 (2019/tcp is internal)
-systemctl list-timers edge-backup.timer
+systemctl list-timers 'edge-*'
 /opt/edge/bin/edge status
 nmap -Pn -p- <server>                                # from outside: 22, 80, 443
 ```

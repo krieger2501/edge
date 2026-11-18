@@ -20,6 +20,7 @@ flowchart LR
       ca --- cint[("cadence internal:<br/>postgres, solver")]
       tb --- tint[("tablo internal:<br/>postgres")]
       timer[["edge-backup.timer<br/>restic → S3"]]
+      health[["edge-health.timer<br/>memory, disk, restarts"]]
     end
 
     caddy --> ca
@@ -61,7 +62,7 @@ Caddyfile               global options; imports snippets/ and sites/
 snippets/common.caddy   edge-headers, edge-compress, edge-deny for project snippets
 sites/                  installed project snippets (not in git; owned by the projects)
 staging/                scratch space for snippet validation (not in git)
-bin/edge                the CLI: registry, apply, install-snippet, check, status, backup
+bin/edge                the CLI: registry, apply, install-snippet, check, status, backup, health
 host/                   config files for the server baseline (ssh, docker, apt, systemd…)
 templates/project/      starting point for a new project's infra/prod/
 ```

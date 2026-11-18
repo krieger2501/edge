@@ -68,3 +68,6 @@ keep internal probes off the internet.
 - Isolation: no project can resolve, reach or proxy to another project's containers.
 - Nightly encrypted, off-site backups of whatever `backup.sh` produces, with
   per-project retention and a dead man's switch.
+- A host alarm within about a minute when memory or disk runs low, or when any of the
+  project's containers restarts or turns `unhealthy` (a Compose `healthcheck` makes
+  the last one useful).

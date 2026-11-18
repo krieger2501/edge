@@ -1,0 +1,11 @@
+# /etc/systemd/system/edge-health.service
+[Unit]
+Description=Host alarm: memory, disk and container restarts
+After=docker.service
+
+[Service]
+Type=oneshot
+EnvironmentFile=-/etc/edge/health.env
+ExecStart=/opt/edge/bin/edge health
+Nice=5
+TimeoutStartSec=50s
