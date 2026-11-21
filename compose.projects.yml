@@ -9,6 +9,8 @@ services:
         ipv4_address: 10.203.2.2
       proxy-tablo-staging:
         ipv4_address: 10.203.3.2
+      proxy-geburtstag:
+        ipv4_address: 10.203.4.2
 networks:
   proxy-cadence:
     name: proxy-cadence
@@ -18,4 +20,7 @@ networks:
     external: true
   proxy-tablo-staging:
     name: proxy-tablo-staging
+    external: true
+  proxy-geburtstag:
+    name: proxy-geburtstag
     external: true
