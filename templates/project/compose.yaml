@@ -27,7 +27,7 @@ services:
     tmpfs: [/tmp]
 
   postgres:
-    image: postgres:18 # (C7) pin the major version; check the image docs for its data path
+    image: postgres:19 # (C7) pin the major version; check the image docs for its data path
     restart: unless-stopped
     env_file: [./env/postgres.env]
     volumes:
