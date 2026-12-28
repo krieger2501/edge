@@ -9,7 +9,7 @@ stacks and never need to know about each other.
 flowchart LR
     internet([Internet]) -- "80/443" --> caddy
 
-    subgraph VPS["VPS · Ubuntu 24.04 · ufw + hoster firewall"]
+    subgraph VPS["VPS · Ubuntu 26.04 · ufw + hoster firewall"]
       caddy["edge-caddy<br/>TLS, routing<br/>(this repo)"]
       subgraph pa["proxy-cadence · 10.203.1.0/24"]
         ca["cadence-web<br/>cadence-api"]
