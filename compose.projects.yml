@@ -11,6 +11,8 @@ services:
         ipv4_address: 10.203.3.2
       proxy-geburtstag:
         ipv4_address: 10.203.4.2
+      proxy-encore:
+        ipv4_address: 10.203.5.2
 networks:
   proxy-cadence:
     name: proxy-cadence
@@ -23,4 +25,7 @@ networks:
     external: true
   proxy-geburtstag:
     name: proxy-geburtstag
+    external: true
+  proxy-encore:
+    name: proxy-encore
     external: true
