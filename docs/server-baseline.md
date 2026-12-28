@@ -1,4 +1,4 @@
-# Server baseline (Ubuntu 24.04)
+# Server baseline (Ubuntu 26.04)
 
 Do this once per server, by hand, before any project is deployed. Every config file
 referenced here is in [`host/`](../host/), and every command from step 2 on runs
