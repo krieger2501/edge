@@ -66,3 +66,30 @@ containers and a few hundred MB of RAM on a small VPS. `edge health` answers the
 Bash every minute and reuses the dead man's switch we already have for backups; the
 monitor emails on state changes, so there is no alert routing to run. If we ever need
 graphs or history, a metrics stack can replace it without touching projects.
+
+## 9. The edge gets more memory than it needs (2026-12-29)
+
+Measured with 3,000 open live streams: 394 MB, about 130 KB per connection. The old limit of
+256 MB would have ended all sites at roughly 1,800 connections, and a project with live
+updates (Tablo) keeps one open per phone. The limit is now 512 MB. Also measured: without
+`grace_period`, Caddy waited for those streams on shutdown until Docker killed it after ten
+seconds. With 3 seconds, clients reconnect to the new container sooner.
+
+## 10. Limits belong at the edge and in the project (2026-12-29)
+
+A single 500 MB request to an app that reads requests into memory was enough to get it killed.
+The size that is still fine differs per project (a photo upload, a JSON API), so there is no
+global limit. Every snippet sets its own (E7) and `install-snippet` warns if one does not.
+
+## 11. IPv4 only (2026-12-29)
+
+The proxy networks are IPv4. If a hostname had an AAAA record, Docker would pass IPv6 visitors
+through its userland proxy, and they would all arrive with the same internal address. Limits
+per visitor would then hit everyone at once. Visitors reach IPv4 addresses from every common network, so
+there is no AAAA record until the networks have IPv6 as well.
+
+## 12. Docker updates itself (2026-12-29)
+
+Ubuntu's automatic updates skip Docker, because it comes from its own repository. A container
+engine without security fixes is the greater risk than an update that goes wrong, so its
+repository is allowed too. `live-restore` keeps containers running during the update.

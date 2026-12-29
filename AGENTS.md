@@ -12,7 +12,7 @@ project's routes, images or secrets.
 ## Rules
 
 1. **The contract is normative.** [docs/contract.md](docs/contract.md) defines what
-   projects must do (C1–C9, E1–E6, B1–B4, D1–D4). If you change behaviour of
+   projects must do (C1–C10, E1–E7, B1–B4, D1–D4). If you change behaviour of
    `bin/edge`, update the contract and [docs/operations.md](docs/operations.md) in
    the same commit, and add an entry to [docs/decisions.md](docs/decisions.md) for
    any design change.

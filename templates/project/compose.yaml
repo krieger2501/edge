@@ -8,6 +8,9 @@ services:
     image: ghcr.io/krieger2501/myapp-web:${IMAGE_TAG:?set by deploy.sh} # (C7) pinned per deploy
     restart: unless-stopped
     env_file: [./env/web.env] # secrets live only on the server, mode 600
+    environment:
+      # Node: about half of the memory limit. Otherwise it may grow until the kernel kills it.
+      NODE_OPTIONS: --max-old-space-size=256
     # (C4) no "ports:" – the edge reaches this container over proxy-myapp
     networks:
       proxy:
@@ -21,7 +24,7 @@ services:
     deploy:
       resources:
         limits: { memory: 512m } # (C7)
-    security_opt: [no-new-privileges:true] # (C6)
+    security_opt: [no-new-privileges:true] # (C10)
     cap_drop: [ALL]
     read_only: true
     tmpfs: [/tmp]
@@ -38,7 +41,8 @@ services:
       interval: 10s
     deploy:
       resources:
-        limits: { memory: 1g }
+        limits: { memory: 512m } # small databases use 50–150 MB
+    security_opt: [no-new-privileges:true] # (C10)
 
 networks:
   proxy:

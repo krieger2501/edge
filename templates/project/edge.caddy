@@ -1,7 +1,7 @@
 # Site snippet for the shared edge. Copy to your repo (e.g. infra/prod/edge.caddy).
 # deploy.sh installs it with: /opt/edge/bin/edge install-snippet myapp edge.caddy
 #
-# Rules (docs/contract.md, E1–E6):
+# Rules (docs/contract.md, E1–E7):
 #   - Only site blocks for your own domains; no global options block.
 #   - reverse_proxy only to your own aliases: myapp-<service>:<port>.
 #   - No file_server: static files come from one of your containers.
@@ -10,6 +10,11 @@
 myapp.example.de {
 	import edge-compress
 	import edge-headers
+
+	# Without a limit, one huge request can fill the app's memory (E7). ADAPT to your largest upload.
+	request_body {
+		max_size 1MB
+	}
 
 	header {
 		Content-Security-Policy "default-src 'self'; frame-ancestors 'none'"

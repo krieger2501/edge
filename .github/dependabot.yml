@@ -1,0 +1,10 @@
+# Caddy is pinned by digest and faces the internet, so somebody has to notice new versions.
+# Every pull request runs ci.yml. After merging: `git pull && bin/edge apply` on the server.
+version: 2
+updates:
+  - package-ecosystem: docker-compose
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }

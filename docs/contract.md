@@ -24,17 +24,19 @@ is its own project (`<name>-staging`).
 | C7 | Every service has a restart policy and a memory limit, and images are pinned (git SHA, version or digest; not `latest`). The server is shared: an unlimited container can starve all others. | SHOULD (warned) |
 | C8 | An `internal: true` network has no route to the internet. A service that needs egress (SMTP, external APIs, web push, image pulls at runtime) joins the proxy network as well. | Note |
 | C9 | If the app trusts a reverse proxy for client IPs (`X-Forwarded-For`), it trusts exactly one address: the edge on its network, printed by `bin/edge ip <name>` (`10.203.<index>.2`). Nothing else on the proxy network may send forwarded headers. | MUST |
+| C10 | Every service sets `security_opt: [no-new-privileges:true]`, and everything except database images also `cap_drop: [ALL]`. An app that is taken over then cannot become root in its container. Add `read_only: true` with a `tmpfs` for `/tmp` where the app allows it. | SHOULD (warned) |
 
 ## Caddy snippet (E)
 
 | ID | Rule | Level |
 |---|---|---|
 | E1 | The project ships one snippet file (usually `infra/prod/edge.caddy`) that contains only site blocks for its own hostnames. No global options block, no `import` of files outside `/etc/caddy/snippets/`. | MUST |
-| E2 | Each hostname belongs to exactly one project (Caddy refuses duplicates). DNS points to the server before the snippet is first installed, or certificate issuance fails. | MUST |
+| E2 | Each hostname belongs to exactly one project (Caddy refuses duplicates). DNS points to the server (an A record, no AAAA, see [decisions](decisions.md#11-ipv4-only-2026-12-29)) before the snippet is first installed, or certificate issuance fails. | MUST |
 | E3 | Snippets the project defines itself are named `(<name>-…)`. Names starting with `edge-` are reserved for [`snippets/common.caddy`](../snippets/common.caddy). | MUST |
 | E4 | `reverse_proxy` targets only the project's own aliases: `<name>-<service>:<port>`. Ownership is by the longest registered name, so `tablo-staging-web` belongs to `tablo-staging`, not to `tablo`. | MUST (enforced) |
 | E5 | No `file_server`/`root` in the edge. The edge container holds every project's TLS private keys; static files come from one of the project's containers. | MUST (enforced) |
 | E6 | The snippet is versioned in the project repo and installed only through `bin/edge install-snippet <name> <file>` during deploy. Nobody edits `sites/` on the server by hand. | MUST |
+| E7 | Every site block limits the size of requests: `request_body { max_size … }`, a little above the largest real upload. Apps usually read a request into memory, so a single huge one can otherwise crash them. | SHOULD (warned) |
 
 Recommended inside every site block: `import edge-compress`, `import edge-headers`
 and a project-specific `Content-Security-Policy`. Use `import edge-deny /readyz …` to

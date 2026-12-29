@@ -24,3 +24,11 @@ jobs:
           IMAGE_TAG=ci bin/edge check myapp -f templates/project/compose.yaml
       - name: edge compose config parses
         run: cp .env.example .env && docker compose config --quiet
+      - name: the pinned Caddy accepts the Caddyfile and the template's snippet
+        run: |
+          image="$(docker compose config --format json | jq -r .services.caddy.image)"
+          cp templates/project/edge.caddy sites/myapp.caddy
+          docker run --rm -e ACME_EMAIL=ci@example.de \
+            -v "$PWD/Caddyfile:/etc/caddy/Caddyfile:ro" -v "$PWD/snippets:/etc/caddy/snippets:ro" \
+            -v "$PWD/sites:/etc/caddy/sites:ro" "$image" \
+            caddy validate --config /etc/caddy/Caddyfile --adapter caddyfile
