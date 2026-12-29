@@ -69,9 +69,4 @@ templates/project/      starting point for a new project's infra/prod/
 
 ## Registered projects
 
-| Project | Index | Edge address | Repository |
-|---|---|---|---|
-| cadence | 1 | 10.203.1.2 | krieger2501/cadence |
-| tablo | 2 | 10.203.2.2 | krieger2501/tablo |
-
-`projects.tsv` is authoritative; `bin/edge list` prints the current state.
+[`projects.tsv`](projects.tsv) lists them, and `bin/edge list` prints their networks and addresses.

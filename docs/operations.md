@@ -16,7 +16,7 @@ say otherwise.
 | `bin/edge apply` | server | Creates missing networks, starts or updates Caddy (`up -d --wait`), disables snippets of unregistered projects, reloads, removes unused networks. Idempotent. |
 | `bin/edge install-snippet <name> <file>` | server, from `deploy.sh` | Parses the snippet alone, checks upstreams and `file_server` (E4/E5), swaps it in, validates the full config, reloads. Keeps the old snippet on any failure. `--force` skips E4/E5 checks (emergencies only). |
 | `bin/edge validate` / `reload` | server | Validate or reload the full configuration. |
-| `bin/edge status` | server | Caddy state, and per project: network, snippet, containers, sum of memory limits. |
+| `bin/edge status` | server | Caddy state, and per project: network, snippet, containers, memory used and allowed. Says how much is left for new projects. |
 | `bin/edge backup [name…]` | server, as root | Runs backups (normally the systemd timer). `_edge` is the edge itself. |
 | `bin/edge health` | server, as root | One run of the host alarm (normally every minute): memory, disk, container restarts. Exit 1 on any problem. |
 
@@ -33,8 +33,9 @@ for it.
 | Global Caddy config, shared snippets, Caddy version | Edge repo → commit → `git pull && bin/edge apply`. |
 
 `apply` restarts Caddy only when its container config changed (new project network,
-new image): roughly one second without connections for all sites. Snippet installs
-and `reload` never restart it.
+new image): a few seconds without connections for all sites, because open live streams
+get three seconds to end (`grace_period`). Snippet installs and `reload` never restart
+it, and live streams survive them.
 
 ## Logs
 
@@ -49,7 +50,8 @@ owns that decision.
 
 ## Updating Caddy
 
-Pin the image in `compose.yml` by digest (`caddy:2-alpine@sha256:…`), commit, then
+Dependabot opens a pull request when there is a new version, and CI tries the Caddyfile with
+it. By hand: pin the image in `compose.yml` by digest (`caddy:2-alpine@sha256:…`), commit, then
 `git pull && bin/edge apply`. Read the Caddy release notes first; snippets from every
 project are parsed by the new version, so run `bin/edge validate` right after.
 
@@ -60,7 +62,8 @@ calls `/opt/<name>/bin/backup.sh <dir>` (contract B1–B3), runs `restic backup 
 <name>`, then `restic forget` with the project's retention. `_edge` backs up `.env`,
 `projects.tsv`, the installed snippets and Caddy's `/data` (certificates and ACME
 account). Finally `restic prune` and a ping to `EDGE_BACKUP_PING_URL` (`/fail` on any
-error). A registered project that is not deployed yet (no
+error). The plain copies in `/var/backups/edge` are deleted right after the upload. On Sundays
+`restic check` also downloads a tenth of the data and reports damage. A registered project that is not deployed yet (no
 `/opt/<name>/compose.yaml`) is skipped; a deployed one without `backup.sh` counts as
 a failure.
 
@@ -125,9 +128,12 @@ containers does not count as a restart.
 
 ## Capacity
 
-`bin/edge status` sums the memory limits of each project's running containers. Keep
-the total of all projects below RAM minus about 1.5 GB for the OS and page cache, and
-keep swap as a safety net, not as capacity. Admin-only containers (database
+`bin/edge status` shows what every project uses and may use at most. A limit reserves nothing:
+it only decides who gets killed if something goes wrong. So lowering a limit makes nothing
+faster. Set it to about twice the highest real use, and keep the total below RAM minus about
+1.5 GB for the OS and page cache. Swap is a safety net, not capacity. For Node, also set
+`NODE_OPTIONS: --max-old-space-size` to about half of the limit, otherwise it may grow until the
+kernel kills it. Admin-only containers (database
 dashboards etc.) belong in a Compose profile and run only when needed.
 
 ## Troubleshooting

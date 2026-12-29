@@ -54,8 +54,8 @@ Then adapt them, replacing `myapp` everywhere:
    `networks: { proxy: { aliases: [myapp-<service>] } }` (C2). Databases stay on
    `internal` (C5). Services that need the internet also join `proxy` (C8). Set
    memory limits (C7). Admin UIs bind to `127.0.0.1:<loopback port>` only (C4).
-2. **edge.caddy**: one site block per hostname. Route paths to your aliases, add your
-   CSP, and hide internal probes with `import edge-deny /readyz`.
+2. **edge.caddy**: one site block per hostname. Route paths to your aliases, limit the
+   request size (E7), add your CSP, and hide internal probes with `import edge-deny /readyz`.
 3. **Trusted proxy (C9)**: wherever the app trusts forwarded headers
    (`TRUSTED_PROXY_IPS`, `trust proxy`, `--forwarded-allow-ips`…), set exactly the
    edge address from step 1.
@@ -74,7 +74,7 @@ IMAGE_TAG=dummy /path/to/edge/bin/edge check myapp -f infra/prod/compose.yaml
 ## 3. Prepare the server
 
 ```sh
-# a) DNS: A/AAAA for myapp.example.de → server. Wait until it resolves (E2).
+# a) DNS: A record (no AAAA) for myapp.example.de → server. Wait until it resolves (E2).
 
 # b) Edge: pick up the registration.
 cd /opt/edge && git pull && bin/edge apply

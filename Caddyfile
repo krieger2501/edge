@@ -2,6 +2,18 @@
 # each project ships its own snippet, installed into sites/ by `bin/edge install-snippet`.
 {
 	email {$ACME_EMAIL}
+
+	# Live streams (server-sent events, WebSockets) never end by themselves. Without this, Caddy
+	# waits for them on shutdown until Docker kills it, with every site down in the meantime.
+	grace_period 3s
+
+	servers {
+		timeouts {
+			# Nobody may keep a connection busy by sending its headers one byte at a time.
+			read_header 10s
+		}
+		max_header_size 32KB
+	}
 }
 
 # Reusable snippets (edge-headers, edge-compress, edge-deny), see snippets/common.caddy.

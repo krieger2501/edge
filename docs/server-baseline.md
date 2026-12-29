@@ -88,7 +88,13 @@ sudo install -m 0644 host/fail2ban/sshd.local /etc/fail2ban/jail.d/sshd.local
 sudo systemctl restart fail2ban
 ```
 
-Reboots happen at 04:30 UTC, after the 03:15 backup.
+Reboots happen at 04:30 UTC, after the 03:15 backup. Docker comes from its own repository and
+is included. Check that the names still match (step 5 has to be done first):
+
+```sh
+apt-cache policy docker-ce | grep -m1 'o=Docker'          # o=Docker,…,l=Docker CE
+sudo unattended-upgrade --dry-run -d 2>&1 | grep -i 'allowed origins'
+```
 
 ## 5. Docker
 
@@ -106,6 +112,7 @@ sudo usermod -aG docker "$USER"     # log out and in again
 `daemon.json` sets log rotation (logs otherwise fill the disk), `live-restore`
 (containers keep running while Docker restarts) and an explicit address pool for
 networks Docker creates itself, so they never collide with the edge's `10.203.0.0/16`.
+`no-new-privileges` is the default for every container, even if a project forgets it (C10).
 
 Membership in the `docker` group is equivalent to root: only your admin user and
 `deploy` are members.
@@ -165,6 +172,10 @@ sudo systemctl daemon-reload && sudo systemctl enable --now edge-backup.timer
 ([operations](operations.md#size-limit)). Also create an IONOS cost alert (Data
 Center Designer → Management → Cost Alert) as an email warning for the whole contract.
 
+**Turn on versioning for the bucket**, with a lifecycle rule that deletes old versions after 30
+days. The key on this server may delete backups, so whoever takes over the server could too.
+With versioning they stay recoverable from the hoster's console.
+
 **Store the restic password in your password manager too.** Without it the backups
 are unreadable, and it is on the server you would be restoring.
 
@@ -210,6 +221,19 @@ sudo unattended-upgrade --dry-run -d 2>&1 | tail -5
 journalctl -u edge-backup -n 20           # last backup run
 df -h / && free -h                        # disk and memory headroom
 ```
+
+## When files in `host/` change
+
+`git pull` does not install them. Keep a second SSH session open and repeat the `install`
+commands of steps 2, 4 and 5, then:
+
+```sh
+sudo sshd -t && sudo systemctl reload ssh
+sudo sysctl --system >/dev/null
+sudo dockerd --validate --config-file=/etc/docker/daemon.json && sudo systemctl restart docker
+```
+
+Containers keep running while Docker restarts (`live-restore`).
 
 ## Verification
 

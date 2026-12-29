@@ -309,6 +309,9 @@ cmd_install_snippet() {
       errs=1
     fi
   done <<<"$upstreams"
+  if ! jq -e '[.. | objects | select(.handler? == "request_body" and (.max_size // 0) > 0)] | length > 0' <<<"$json" >/dev/null; then
+    warn "snippet has no request_body max_size, so one huge request can fill the app's memory (docs/contract.md, E7)"
+  fi
   if [ "$errs" -ne 0 ]; then
     [ "$force" -eq 1 ] || die "snippet rejected; previous configuration kept (use --force only in an emergency)"
     warn "--force given: installing anyway"
@@ -368,7 +371,12 @@ cmd_check() {
       (if ($v.mem_limit // null) == null and ($v.deploy.resources.limits.memory // null) == null
          then "WARN \($s) has no memory limit (C7)" else empty end),
       (if ($v.build // null) == null and (($v.image // "") | test("(:latest$)|^[^:@]+$"))
-         then "WARN \($s) uses an unpinned image (\($v.image // "none")) (C7)" else empty end)
+         then "WARN \($s) uses an unpinned image (\($v.image // "none")) (C7)" else empty end),
+      (if (($v.security_opt // []) | any(test("^no-new-privileges(:true)?$"))) | not
+         then "WARN \($s) does not set no-new-privileges (C10)" else empty end),
+      (if (($v.cap_drop // []) | index("ALL")) == null
+          and (($v.image // "") | test("^(docker\\.io/)?(library/)?(postgres|mysql|mariadb|redis|valkey|mongo)(:|@|$)") | not)
+         then "WARN \($s) keeps Linux capabilities; set cap_drop: [ALL] (C10)" else empty end)
     )
 JQ
 )"
@@ -401,24 +409,58 @@ JQ
 
 cmd_status() {
   need docker
-  local total running
-  total="$(awk '/^MemTotal:/ { printf "%.1f", $2 / 1048576 }' /proc/meminfo 2>/dev/null || echo "?")"
+  local total running rows usage name net snip ids count limit used sum_limit=0 sum_used=0 unlimited=0 u
+  total="$(awk '/^MemTotal:/ { print int($2 / 1024) }' /proc/meminfo 2>/dev/null || echo 0)"
   if caddy_running; then running="running"; else running="NOT RUNNING"; fi
-  info "edge caddy: $running    host memory: ${total} GiB"
-  printf '%-18s %-8s %-8s %-11s %s\n' PROJECT NETWORK SNIPPET CONTAINERS MEM-LIMITS
-  registry_rows | while read -r name _; do
-    local net snip ids count mem
-    if docker network inspect "proxy-$name" >/dev/null 2>&1; then net=ok; else net=missing; fi
-    if [ -f "$EDGE_DIR/sites/$name.caddy" ]; then snip=ok; else snip=missing; fi
-    ids="$(docker ps -q --filter "label=com.docker.compose.project=$name")"
-    count="$(grep -c . <<<"$ids" || true)"
-    mem="-"
-    if [ -n "$ids" ]; then
-      # shellcheck disable=SC2086
-      mem="$(docker inspect -f '{{.HostConfig.Memory}}' $ids | awk '{ s += $1; if ($1 == 0) u++ } END { printf "%.2f GiB", s / 1073741824; if (u) printf " (+%d unlimited)", u }')"
+  info "edge caddy: $running    host memory: $(gib "$total")"
+  printf '%-18s %-8s %-8s %-11s %-10s %s\n' PROJECT NETWORK SNIPPET CONTAINERS MEM-USED MEM-LIMIT
+  usage="$(docker stats --no-stream --no-trunc --format '{{.ID}} {{.MemUsage}}' 2>/dev/null || true)"
+  # The edge itself counts too, it just has no line in the registry.
+  rows="$({ echo edge; registry_rows; } | awk '{ print $1 }')"
+  while read -r name; do
+    if [ "$name" = edge ]; then
+      net=-; snip=-
+    else
+      if docker network inspect "proxy-$name" >/dev/null 2>&1; then net=ok; else net=missing; fi
+      if [ -f "$EDGE_DIR/sites/$name.caddy" ]; then snip=ok; else snip=missing; fi
     fi
-    printf '%-18s %-8s %-8s %-11s %s\n' "$name" "$net" "$snip" "$count" "$mem"
-  done
+    ids="$(docker ps -q --no-trunc --filter "label=com.docker.compose.project=$name")"
+    count="$(grep -c . <<<"$ids" || true)"
+    if [ -z "$ids" ]; then
+      printf '%-18s %-8s %-8s %-11s %-10s %s\n' "$name" "$net" "$snip" 0 - -
+      continue
+    fi
+    # shellcheck disable=SC2086
+    read -r limit u < <(docker inspect -f '{{.HostConfig.Memory}}' $ids |
+      awk '{ s += $1; if ($1 == 0) u++ } END { print int(s / 1048576), u + 0 }')
+    used="$(mib_used "$ids" <<<"$usage")"
+    sum_limit=$((sum_limit + limit)) sum_used=$((sum_used + used)) unlimited=$((unlimited + u))
+    printf '%-18s %-8s %-8s %-11s %-10s %s\n' "$name" "$net" "$snip" "$count" "$(gib "$used")" \
+      "$(gib "$limit")$([ "$u" -eq 0 ] || printf ' (+%d unlimited)' "$u")"
+  done <<<"$rows"
+  printf '%-18s %-8s %-8s %-11s %-10s %s\n' TOTAL "" "" "" "$(gib "$sum_used")" "$(gib "$sum_limit")"
+  # 1.5 GiB stay free for the system and the page cache (docs/operations.md#capacity).
+  if [ "$total" -gt 0 ]; then
+    if [ $((sum_limit)) -gt $((total - 1536)) ] || [ "$unlimited" -gt 0 ]; then
+      warn "all limits together should stay below $(gib $((total - 1536))), see docs/operations.md#capacity"
+    else
+      info "room for new projects: $(gib $((total - 1536 - sum_limit)))"
+    fi
+  fi
+}
+
+gib() { awk -v m="$1" 'BEGIN { printf "%.2f GiB", m / 1024 }'; }
+
+# Reads "<id> 54.7MiB / 512MiB" lines and adds up the first number, in MiB, for the given ids.
+mib_used() {
+  awk -v ids="$1" '
+    BEGIN { n = split(ids, list, /[[:space:]]+/); for (i = 1; i <= n; i++) mine[list[i]] = 1 }
+    $1 in mine {
+      v = $2 + 0
+      if ($2 ~ /GiB$/) v *= 1024; else if ($2 ~ /KiB$/) v /= 1024; else if ($2 !~ /MiB$/) v /= 1048576
+      s += v
+    }
+    END { print int(s + 0.5) }'
 }
 
 # Nightly backups (run by host/systemd/edge-backup.service as root).
@@ -470,9 +512,10 @@ cmd_backup() {
     fi
     dir="$BACKUP_DIR/$name"
     rm -rf "$dir" && mkdir -m 0700 "$dir"
-    if ! "$script" "$dir"; then warn "$name: backup.sh failed"; rc=1; continue; fi
+    if ! "$script" "$dir"; then warn "$name: backup.sh failed"; rm -rf "$dir"; rc=1; continue; fi
     if [ -z "$(ls -A "$dir")" ]; then warn "$name: backup.sh produced no files"; rc=1; continue; fi
     if backup_one "$name" "$d" "$w" "$m" "$dir"; then info "$name: ok"; else warn "$name: restic failed"; rc=1; fi
+    rm -rf "$dir" # the encrypted copy is enough, this one has passwords and personal data in it
     : "$idx"
   done <<<"$(registry_rows)"
 
@@ -483,9 +526,15 @@ cmd_backup() {
     cp -a "$EDGE_DIR/sites" "$dir/sites"
     if caddy_running; then docker cp -q "$CONTAINER:/data" "$dir/caddy-data" || warn "_edge: could not copy Caddy data"; fi
     if backup_one _edge 7 4 3 "$dir"; then info "_edge: ok"; else warn "_edge: restic failed"; rc=1; fi
+    rm -rf "$dir"
   fi
 
   restic prune --quiet || { warn "restic prune failed"; rc=1; }
+
+  # On Sundays, download a tenth of the data and see whether it is still readable.
+  if [ "$(date +%u)" = 7 ]; then
+    if restic check --quiet --read-data-subset=10%; then info "check: ok"; else warn "restic check found damage"; rc=1; fi
+  fi
 
   ping_monitor "$rc"
   [ "$rc" -eq 0 ] || die "backup finished with errors"
@@ -508,7 +557,7 @@ Server:
   edge apply                        create networks, start/update Caddy, reload, clean up
   edge install-snippet <name> <f>   validate and activate a project's Caddy snippet
   edge validate | reload            check or reload the full Caddy configuration
-  edge status                       health, snippets, containers and memory limits
+  edge status                       health, snippets, containers, memory used and allowed
   edge backup [name…]               run backups (normally via the systemd timer)
   edge health                       memory, disk and restart alarm (normally every minute)
 

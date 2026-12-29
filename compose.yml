@@ -30,7 +30,9 @@ services:
     tmpfs: [/tmp]
     deploy:
       resources:
-        limits: { memory: 256m }
+        # About 130 KB per open connection, and live streams stay open: 3,000 take 400 MB.
+        # If this container dies, every site is down, so it has more room than it needs.
+        limits: { memory: 512m }
     healthcheck:
       # Caddy's admin API only listens inside the container.
       test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:2019/config/"]
